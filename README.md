@@ -1,4 +1,4 @@
-# API Projets Collectivités: Consultation playground
+# API Projets Collectivités: Consultation sandbox (bac à sable)
 
 A static page to explore the **Consultation v2** of the API Projets Collectivités (`GET /consultation/v2/projets`, `/projets/{id}`, `/publication`) with **your own API key** (bring your own key). It shows what a key can read: a map of implantation communes, project cards, aggregates, the raw JSON, and the `curl` command to replay the request.
 
@@ -43,6 +43,8 @@ npm test             # node --test (Node 22 or later)
 `tests/lib.test.js` covers the pure helpers (query building, key prefix, amounts, years, aggregates, JSON escaping). `tests/no-secrets.test.js` fails if a file outside `vendor/` holds something that looks like an API key or a project UUID: this repository is public.
 
 ## Deploy
+
+Planned address: `https://api.collectivites.beta.gouv.fr/consultation/bac-a-sable/`, served by the API itself from a tagged release of this repository. The trailing slash matters: every path in the page is relative.
 
 The page is a set of static files (`index.html`, `assets/`, `vendor/`): any static host works, with two conditions.
 

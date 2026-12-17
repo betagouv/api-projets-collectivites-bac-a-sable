@@ -64,21 +64,21 @@ const spinner = () => el("span", { class: "spin", "aria-hidden": "true" });
 const storage = (area) => ({
   get(k) {
     try {
-      return JSON.parse(window[area].getItem(`apc-playground:${k}`));
+      return JSON.parse(window[area].getItem(`apc-bac-a-sable:${k}`));
     } catch {
       return null;
     }
   },
   set(k, v) {
     try {
-      window[area].setItem(`apc-playground:${k}`, JSON.stringify(v));
+      window[area].setItem(`apc-bac-a-sable:${k}`, JSON.stringify(v));
     } catch {
       /* storage unavailable: the page works without it */
     }
   },
   remove(k) {
     try {
-      window[area].removeItem(`apc-playground:${k}`);
+      window[area].removeItem(`apc-bac-a-sable:${k}`);
     } catch {
       /* idem */
     }

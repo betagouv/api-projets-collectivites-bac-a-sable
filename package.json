@@ -1,5 +1,5 @@
 {
-  "name": "api-projets-collectivites-playground",
+  "name": "api-projets-collectivites-bac-a-sable",
   "version": "0.1.0",
   "private": true,
   "description": "Bac à sable de la consultation v2 de l'API Projets Collectivités : page statique, chaque visiteur apporte sa clé.",
