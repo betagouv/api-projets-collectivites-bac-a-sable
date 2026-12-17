@@ -239,6 +239,10 @@ function resetResults() {
   });
   colors.reset();
   layer?.clearLayers();
+  // A « Tout charger » of the previous generation ends on its own (its loop checks the generation); its controls are reset here.
+  state.stopAll = null;
+  $("#all").textContent = "Tout charger";
+  syncButtons();
 }
 
 // ---------- Geography (geo.api.gouv.fr, public, without the key) ----------
@@ -1105,6 +1109,9 @@ function boot() {
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".search-wrap")) closeSuggest();
   });
+  // Pressing an option must not take the focus from the field: Safari and Firefox on macOS do not focus a clicked button, so the field would
+  // lose it to nothing, the list would close on focusout and the click would never reach the option.
+  $("#suggest").addEventListener("mousedown", (e) => e.preventDefault());
   $(".search-wrap").addEventListener("focusout", (e) => {
     if (!e.currentTarget.contains(e.relatedTarget)) closeSuggest(); // focus left the field and its list
   });
