@@ -50,18 +50,18 @@
         <label class="fr-label" for="key">Clé d'API
           <span class="fr-hint-text">Elle reste dans ce navigateur et n'est envoyée qu'à l'API, dans l'en-tête Authorization.</span>
         </label>
-        <input class="fr-input" id="key" name="key" type="password" spellcheck="false" autocapitalize="off" required>
+        <input class="fr-input" id="key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
       </div>
       <div class="fr-select-group key-env">
         <label class="fr-label" for="env">Environnement
           <span class="fr-hint-text">Déduit du préfixe de la clé.</span>
         </label>
-        <select class="fr-select" id="env" name="env"></select>
+        <select class="fr-select" id="env"></select>
       </div>
       <div class="key-actions">
         <div class="fr-checkbox-group fr-checkbox-group--sm">
-          <input type="checkbox" id="remember" name="remember">
-          <label class="fr-label" for="remember">Garder la clé jusqu'à la fermeture de l'onglet</label>
+          <input type="checkbox" id="remember">
+          <label class="fr-label" for="remember">Garder la clé dans cet onglet</label>
         </div>
         <button class="fr-btn" type="submit" id="key-submit">Utiliser cette clé</button>
       </div>
@@ -92,6 +92,7 @@
           </label>
           <input class="fr-input" id="f-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
           <ul class="suggest hidden" id="suggest" role="listbox" aria-label="Collectivités trouvées"></ul>
+          <p class="fr-sr-only" id="suggest-status" aria-live="polite"></p>
         </div>
         <fieldset class="fr-fieldset compact" id="siren-target">
           <legend class="fr-fieldset__legend--regular fr-fieldset__legend">Le SIREN trouvé désigne</legend>
@@ -175,8 +176,9 @@
     </aside>
 
     <main class="stage" id="contenu" tabindex="-1">
+      <h1 class="fr-sr-only">Bac à sable de la consultation v2</h1>
       <section id="intro" class="intro">
-        <h1 class="fr-h3">Explorer la consultation v2 avec sa propre clé</h1>
+        <h2 class="fr-h3">Explorer la consultation v2 avec sa propre clé</h2>
         <p>Cette page appelle l'API Projets Collectivités depuis votre navigateur, avec la clé d'API de votre service. Elle montre ce que cette clé permet de lire : rien n'est stocké côté serveur et la page ne contient aucune donnée.</p>
         <ol class="intro-steps">
           <li><b>Collez votre clé</b> en haut de la page. Le préfixe choisit l'environnement (production ou recette).</li>
@@ -210,7 +212,7 @@
         </div>
 
         <section id="view-carte" class="map-wrap" aria-label="Carte des projets">
-          <div id="map" class="panel" role="img" aria-label="Carte des communes d'implantation des projets chargés"></div>
+          <div id="map" class="panel"></div>
           <div class="map-legend hidden" id="map-legend"></div>
           <p class="fr-hint-text map-note" id="map-note"></p>
         </section>

@@ -98,7 +98,7 @@ class ApiError extends Error {
   }
 }
 
-async function callApi(path) {
+async function callApi(path, signal) {
   if (!session.key) throw new ApiError(401, apiErrorMessage(401));
   const started = performance.now();
   let response;
@@ -108,6 +108,7 @@ async function callApi(path) {
       credentials: "omit",
       cache: "no-store",
       referrerPolicy: "no-referrer",
+      signal,
     });
   } catch {
     throw new ApiError(0, apiErrorMessage(0));
@@ -127,7 +128,8 @@ function fillEnvironments() {
 }
 
 async function useKey(key, envId, remember) {
-  const env = ENVIRONMENTS.find((e) => e.id === envId) ?? ENVIRONMENTS[0];
+  // A known prefix decides: a production key is never sent to staging, nor the reverse.
+  const env = environmentForKey(key, ENVIRONMENTS) ?? ENVIRONMENTS.find((e) => e.id === envId) ?? ENVIRONMENTS[0];
   session.key = key;
   session.env = env;
   const publication = await callApi("/consultation/v2/publication"); // validates the key
@@ -148,7 +150,21 @@ function forgetKey() {
   session.env = null;
   tab.remove("session");
   state.stopAll?.();
-  resetResults();
+  resetResults(); // new generation: responses still in flight are dropped
+  // Nothing read with the key survives it: lists of codes, holder names, the open project, the publication counts.
+  seenProvenances.clear();
+  seenFunders.clear();
+  refreshDatalists();
+  nameQueue.length = 0;
+  names.clear();
+  drawerSeq += 1;
+  if ($("#drawer").open) $("#drawer").close();
+  $("#drawer-title").textContent = "";
+  $("#drawer-meta").replaceChildren();
+  $("#drawer-body").replaceChildren();
+  $("#pub").replaceChildren();
+  renderAll();
+  $("#env").disabled = false;
   show($("#key-status"), false);
   show($("#key-form"), true);
   show($("#results"), false);
@@ -202,9 +218,25 @@ const state = {
 const seenProvenances = new Set();
 const seenFunders = new Set();
 const colors = new ColorRegistry(7);
+// Generation of the results: bumped by every new query and by « Oublier la clé ». A response of an older generation is
+// dropped, so a page still in flight never mixes into another query or into another key's view.
+let generation = 0;
+let inFlight = null; // AbortController of the current generation
 
 function resetResults() {
-  Object.assign(state, { params: {}, projects: [], nextCursor: null, last: null, publication: null, communeFilter: null, shown: 120 });
+  generation += 1;
+  inFlight?.abort();
+  inFlight = new AbortController();
+  Object.assign(state, {
+    params: {},
+    projects: [],
+    nextCursor: null,
+    last: null,
+    publication: null,
+    loading: false,
+    communeFilter: null,
+    shown: 120,
+  });
   colors.reset();
   layer?.clearLayers();
 }
@@ -367,6 +399,7 @@ let searchTimer = null;
 let searchSeq = 0;
 
 function closeSuggest() {
+  searchSeq += 1; // a search still pending must not reopen the list
   show($("#suggest"), false);
   $("#f-search").setAttribute("aria-expanded", "false");
 }
@@ -397,6 +430,9 @@ async function searchCollectivite(q) {
     );
     show(box, results.length > 0);
     $("#f-search").setAttribute("aria-expanded", String(results.length > 0));
+    $("#suggest-status").textContent = results.length
+      ? `${results.length} collectivité${results.length > 1 ? "s" : ""} trouvée${results.length > 1 ? "s" : ""}, flèche bas pour les parcourir`
+      : "Aucune collectivité trouvée";
   } catch {
     closeSuggest();
   }
@@ -453,18 +489,21 @@ async function runQuery() {
   state.stopAll?.();
   resetResults();
   state.params = params;
+  renderAll(); // the previous results disappear before the first page arrives
   show($("#intro"), false);
   show($("#results"), true);
   await loadPage();
 }
 
 async function loadPage(cursor) {
+  const mine = generation;
   state.loading = true;
   hideError();
   setStatus(spinner(), "Appel en cours…");
   syncButtons();
   try {
-    const { body, ms } = await callApi(`/consultation/v2/projets${buildQuery(state.params, cursor ? { cursor } : {})}`);
+    const { body, ms } = await callApi(`/consultation/v2/projets${buildQuery(state.params, cursor ? { cursor } : {})}`, inFlight.signal);
+    if (mine !== generation) return; // another query, or the key was forgotten, meanwhile
     const publication = JSON.stringify(body.publication ?? null);
     if (cursor && state.publication !== null && publication !== state.publication) {
       state.nextCursor = null;
@@ -481,7 +520,7 @@ async function loadPage(cursor) {
     }
     refreshDatalists();
     await prepareGeography(body.data);
-    for (const p of body.data) wantName(p.porteurSiren);
+    if (mine !== generation) return;
     setStatus(
       el("b", null, formatInt(body.data.length)),
       " projets reçus en ",
@@ -489,6 +528,7 @@ async function loadPage(cursor) {
       state.nextCursor ? " · d'autres pages suivent" : " · fin des résultats",
     );
   } catch (e) {
+    if (mine !== generation) return;
     showError(e.message);
     setStatus("");
     if (e.status === 401) tab.remove("session"); // a refused key is not kept
@@ -498,18 +538,24 @@ async function loadPage(cursor) {
   renderAll();
 }
 
+// The API allows 50 requests per minute and per IP address: one page every 1.3 s at most, whatever the page size.
+const PAGE_INTERVAL_MS = 1300;
+
 async function loadAll() {
+  const mine = generation;
   let stopped = false;
   state.stopAll = () => {
     stopped = true;
   };
   $("#all").textContent = "Arrêter";
   syncButtons();
-  while (state.nextCursor && state.projects.length < MAX_LOADED && !stopped) {
+  while (state.nextCursor && state.projects.length < MAX_LOADED && !stopped && mine === generation) {
+    const started = Date.now();
     await loadPage(state.nextCursor);
     if (!$("#err").classList.contains("hidden")) break;
-    await sleep(400);
+    await sleep(Math.max(0, PAGE_INTERVAL_MS - (Date.now() - started)));
   }
+  if (mine !== generation) return; // a new query took over; its own controls are already set
   state.stopAll = null;
   $("#all").textContent = "Tout charger";
   syncButtons();
@@ -580,7 +626,8 @@ let layer = null;
 
 function ensureMap() {
   if (map || typeof window.L === "undefined") return;
-  map = window.L.map("map", { scrollWheelZoom: true }).setView([46.6, 2.4], 6);
+  map = window.L.map("map", { scrollWheelZoom: true, zoomControl: false }).setView([46.6, 2.4], 6);
+  window.L.control.zoom({ zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer" }).addTo(map);
   window.L.tileLayer(IGN_TILES, { maxZoom: 18, attribution: "Plan IGN · Géoplateforme" }).addTo(map);
   layer = window.L.layerGroup().addTo(map);
 }
@@ -658,13 +705,12 @@ function renderCards() {
         {
           type: "button",
           class: "fr-tag fr-tag--sm chip-filter",
-          "aria-label": `Retirer le filtre sur ${filter.nom}`,
           onclick: () => {
             state.communeFilter = null;
             renderCards();
           },
         },
-        `Commune : ${filter.nom} ×`,
+        `Commune : ${filter.nom} (retirer le filtre)`,
       ),
     );
   }
@@ -675,7 +721,9 @@ function renderCards() {
     return;
   }
   const sorted = [...list].sort((a, b) => grantedAmount(b) - grantedAmount(a));
-  const nodes = sorted.slice(0, state.shown).map(card);
+  const shown = sorted.slice(0, state.shown);
+  for (const p of shown) wantName(p.porteurSiren); // names are asked only for the holders on screen
+  const nodes = shown.map(card);
   if (sorted.length > state.shown) {
     nodes.push(
       el(
@@ -998,8 +1046,10 @@ function boot() {
   clearForm();
 
   $("#key").addEventListener("input", (e) => {
+    // A known prefix fixes the environment; the choice stays open only for a key without one.
     const env = environmentForKey(e.target.value, ENVIRONMENTS);
     if (env) $("#env").value = env.id;
+    $("#env").disabled = Boolean(env);
     show($("#key-error"), false);
   });
   $("#key-form").addEventListener("submit", async (e) => {
@@ -1054,6 +1104,9 @@ function boot() {
   });
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".search-wrap")) closeSuggest();
+  });
+  $(".search-wrap").addEventListener("focusout", (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) closeSuggest(); // focus left the field and its list
   });
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => setTimeout(renderMap, 0));
 

@@ -21,7 +21,7 @@ The UI is in French (its users are French public services); the code and this RE
 | `recherche-entreprises.api.gouv.fr` | the SIREN of the holders displayed, the text typed in the collectivity search | holder names, collectivity search |
 | `data.geopf.fr` (IGN Géoplateforme) | map tile coordinates | base map |
 
-The key is kept in memory only. If the visitor ticks « Garder la clé jusqu'à la fermeture de l'onglet », it is stored in `sessionStorage` (cleared when the tab closes). « Oublier la clé » removes it. The page never writes the key into the URL, the `curl` command or `localStorage`; `localStorage` only caches public geography (communes by department).
+The key is kept in memory only. If the visitor ticks « Garder la clé dans cet onglet », it is stored in the tab's `sessionStorage`: cleared when the tab closes, but a browser that restores its session may restore it too. « Oublier la clé » removes it, along with everything read with it (results, open project, publication counts, codes proposed in the form). The key field is a password field: a password manager may offer to save it, which is the visitor's choice. The page never writes the key into the URL, the `curl` command or `localStorage`; `localStorage` only caches public geography (communes by department).
 
 Protections: a Content Security Policy (`index.html`) allows scripts and styles from the page's own origin only and network calls to the four destinations above; every value from the network is inserted as text, never as HTML (the JSON view escapes every character first, see `tests/lib.test.js`); `Referrer-Policy: no-referrer`; `noindex`.
 
@@ -46,10 +46,11 @@ npm test             # node --test (Node 22 or later)
 
 Planned address: `https://api.collectivites.beta.gouv.fr/consultation/bac-a-sable/`, served by the API itself from a tagged release of this repository. The trailing slash matters: every path in the page is relative.
 
-The page is a set of static files (`index.html`, `assets/`, `vendor/`): any static host works, with two conditions.
+The page is a set of static files (`index.html`, `assets/`, `vendor/`): any static host works, with three conditions.
 
 1. **A `.gouv.fr` domain.** The page uses the Système de design de l'État (DSFR), whose terms of use restrict it to State services on a `.gouv.fr` domain. Serving it under `api.collectivites.beta.gouv.fr` (for example at `/consultation/bac-a-sable/`) fits; a `github.io` address does not.
-2. **The CSP.** `connect-src` in `index.html` lists the API origins. If the page is served from the API itself, add `'self'`; if a new environment is added to `assets/config.js`, add its origin.
+2. **The CSP.** `connect-src` in `index.html` lists the API origins; if a new environment is added to `assets/config.js`, add its origin there.
+3. **Serve the files as they are.** No analytics injection, no single-page fallback (a missing asset must be a 404, not `index.html`), and either no CSP header or one no stricter than the meta tag: a header and a meta CSP both apply, so a header limited to `'self'` would block the public services. `frame-ancestors 'none'` can only come from a header, and is welcome.
 
 The API answers with `Access-Control-Allow-Origin: *`, so the page can live on another origin than the API.
 
